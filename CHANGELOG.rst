@@ -1,5 +1,5 @@
-4.6.0 - unreleased
-------------------
+4.6.0 - December 10, 2026 (sha 15da4181f44b796c914bd15831c94f4e8b9606bb)
+------------------------------------------------------------------------
 
 ## Enhancements
 * **A reported part's size is checked when the upload completes.**
@@ -10,6 +10,11 @@
   parts they list. This checks part URLs that can't bind a size (OpenStack,
   Azure) without ``list_parts``, which on OpenStack can omit a part uploaded
   moments earlier: Swift updates container listings after the upload returns.
+
+## Pull Requests
+* Check a reported part's size when its upload completes by @nuwang in https://github.com/CloudVE/cloudbridge/pull/352
+
+**Full Changelog**: https://github.com/CloudVE/cloudbridge/compare/v4.5.0...v4.6.0
 
 4.5.0 - November 11, 2026 (sha 920495e7b4ed1c2e4173dce4c9622358ca31237a)
 ------------------------------------------------------------------------
