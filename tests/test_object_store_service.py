@@ -601,6 +601,36 @@ class CloudObjectStoreServiceTestCase(ProviderTestBase):
                 self.assertIsNone(test_bucket.objects.get(obj_name))
 
     @helpers.skipIfNoService(['storage.buckets'])
+    def test_reported_part_of_another_size_is_refused(self):
+        # A part URL that doesn't bind a size takes a part of any size, so the
+        # size its uploader was meant to send is checked on completion.
+        name = "cbtest-presigned-mpu-{0}".format(helpers.get_uuid())
+        test_bucket = self.provider.storage.buckets.create(name)
+
+        with cb_helpers.cleanup_action(lambda: test_bucket.delete()):
+            obj_name = "presigned-mpu-size.bin"
+            upload = test_bucket.objects.create_multipart_upload(obj_name)
+
+            with cb_helpers.cleanup_action(
+                    lambda: _remove_upload(test_bucket, obj_name, upload)):
+                content = b"only part"
+                sent = _send(upload.generate_part_url(1, 300), content)
+                sent.raise_for_status()
+                etag = sent.headers.get('ETag')
+
+                with self.assertRaises(InvalidPartException):
+                    upload.complete([upload.reported_part(
+                        1, etag, size=len(content) + 1)])
+                self.assertIsNone(test_bucket.objects.get(obj_name))
+
+                # Reported at the size it holds, the part completes.
+                upload.complete([upload.reported_part(
+                    1, etag, size=len(content))])
+                target_stream = BytesIO()
+                test_bucket.objects.get(obj_name).save_content(target_stream)
+                self.assertEqual(target_stream.getvalue(), content)
+
+    @helpers.skipIfNoService(['storage.buckets'])
     def test_part_reported_without_its_etag_is_refused(self):
         name = "cbtest-presigned-mpu-{0}".format(helpers.get_uuid())
         test_bucket = self.provider.storage.buckets.create(name)

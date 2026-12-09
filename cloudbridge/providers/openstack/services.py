@@ -795,7 +795,7 @@ class OpenStackBucketObjectService(BaseBucketObjectService):
                 json.dumps(manifest), query_string='multipart-manifest=put')
         except SwiftClientException as e:
             # Swift refuses a manifest naming a segment it doesn't hold, or
-            # holds with another ETag.
+            # holds with another ETag or size.
             if e.http_status == 400:
                 raise InvalidPartException(
                     "Swift refused the parts of {0}: {1}".format(
@@ -832,18 +832,19 @@ class OpenStackBucketObjectService(BaseBucketObjectService):
     @dispatch(event="provider.storage._bucket_objects.reported_part",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
     def reported_part(self, bucket: Bucket | str, upload: MultipartUpload,
-                      part_number: int, etag: str | None) -> UploadPart:
+                      part_number: int, etag: str | None,
+                      size: int | None) -> UploadPart:
         if not etag:
             raise InvalidPartException(
                 "Part {0} of {1} was reported without the ETag Swift returns"
                 " for every segment".format(part_number, upload.object_name))
-        # Swift compares each segment with its manifest entry's ETag when the
-        # upload completes.
+        # Swift compares each segment with its manifest entry's ETag, and size
+        # if given, when the upload completes.
         return BaseUploadPart(part_number, {
             'path': "/{0}/{1}".format(cast(Any, bucket).name,
                                       self._segment_name(upload, part_number)),
             'etag': etag.strip('"'),
-            'size_bytes': None})
+            'size_bytes': size}, size)
 
     @dispatch(event="provider.storage._bucket_objects.list_parts",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)

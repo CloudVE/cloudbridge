@@ -225,6 +225,16 @@ class GCSReportedPartsTestCase(unittest.TestCase):
             self._complete([(1, etag), (2, etag)])
         self.assertNotIn('dataset.dat', self.gcs.objects)
 
+    def test_a_part_of_another_size_than_reported_is_refused(self):
+        etag = self._upload_part(1, b'only part')
+
+        with self.assertRaises(InvalidPartException):
+            self.upload.complete([self.upload.reported_part(1, etag, size=10)])
+        self.assertNotIn('dataset.dat', self.gcs.objects)
+
+        self.upload.complete([self.upload.reported_part(1, etag, size=9)])
+        self.assertEqual(self.gcs.objects['dataset.dat'][0], b'only part')
+
     def test_a_part_replaced_while_the_upload_completes_is_refused(self):
         request = self.upload.generate_part_url(1, 300)
         etag = self.gcs.put(request, b'what the uploader sent')

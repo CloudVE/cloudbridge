@@ -1373,7 +1373,8 @@ class BucketObjectService(CloudService):
 
     @abstractmethod
     def reported_part(self, bucket: Bucket | str, upload: MultipartUpload,
-                      part_number: int, etag: str | None) -> UploadPart:
+                      part_number: int, etag: str | None,
+                      size: int | None) -> UploadPart:
         """
         A handle for a part uploaded through a part URL.
 

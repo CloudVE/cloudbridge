@@ -1,3 +1,16 @@
+4.6.0 - unreleased
+------------------
+
+## Enhancements
+* **A reported part's size is checked when the upload completes.**
+  ``MultipartUpload.reported_part(part_number, etag, size)`` takes the size the
+  part should have, and ``complete`` raises ``InvalidPartException`` if the
+  store holds it at another size, on every provider: Swift checks the size
+  given in the upload's manifest, and AWS, GCP and Azure compare it with the
+  parts they list. This checks part URLs that can't bind a size (OpenStack,
+  Azure) without ``list_parts``, which on OpenStack can omit a part uploaded
+  moments earlier: Swift updates container listings after the upload returns.
+
 4.5.0 - November 11, 2026 (sha 920495e7b4ed1c2e4173dce4c9622358ca31237a)
 ------------------------------------------------------------------------
 

@@ -1,12 +1,14 @@
 """
 Base implementation for services available through a provider
 """
+import builtins
 import logging
 from abc import abstractmethod
 from typing import Any
 from typing import cast
 
 from cloudbridge.interfaces.exceptions import InvalidParamException
+from cloudbridge.interfaces.exceptions import InvalidPartException
 from cloudbridge.interfaces.provider import CloudProvider
 from cloudbridge.interfaces.resources import Bucket
 from cloudbridge.interfaces.resources import DnsRecord
@@ -17,12 +19,14 @@ from cloudbridge.interfaces.resources import Gateway
 from cloudbridge.interfaces.resources import Instance
 from cloudbridge.interfaces.resources import KeyPair
 from cloudbridge.interfaces.resources import MachineImage
+from cloudbridge.interfaces.resources import MultipartUpload
 from cloudbridge.interfaces.resources import Network
 from cloudbridge.interfaces.resources import Region
 from cloudbridge.interfaces.resources import ResultList
 from cloudbridge.interfaces.resources import Router
 from cloudbridge.interfaces.resources import Snapshot
 from cloudbridge.interfaces.resources import Subnet
+from cloudbridge.interfaces.resources import UploadPart
 from cloudbridge.interfaces.resources import VMFirewall
 from cloudbridge.interfaces.resources import VMFirewallRule
 from cloudbridge.interfaces.resources import VMType
@@ -226,6 +230,29 @@ class BaseBucketObjectService(BucketObjectService, BaseCloudService):
         super(BaseBucketObjectService, self).__init__(provider)
         self._service_event_pattern += ".storage._bucket_objects"
         self._bucket: Bucket | None = None
+
+    def _refuse_parts_of_other_sizes(self, bucket: Bucket | str,
+                                     upload: MultipartUpload,
+                                     parts: builtins.list[UploadPart]) -> None:
+        """
+        Refuse parts reported at another size than the store holds them at,
+        for a store that doesn't check sizes when it assembles an upload, and
+        lists its parts as soon as they are uploaded.
+        """
+        reported = {part.part_number: part.size for part in parts
+                    if part.size is not None}
+        if not reported:
+            return
+        held = {part.part_number: part.size
+                for part in self.list_parts(bucket, upload)}
+        for part_number, size in sorted(reported.items()):
+            if held.get(part_number) != size:
+                raise InvalidPartException(
+                    "Part {0} of {1} was reported at {2} bytes, but the store"
+                    " holds {3}".format(
+                        part_number, upload.object_name, size,
+                        "{0} bytes".format(held[part_number])
+                        if part_number in held else "no such part"))
 
 
 class BaseComputeService(ComputeService, BaseCloudService):

@@ -197,14 +197,18 @@ processes: ``get_multipart_upload`` reopens an upload from its id.
     # response.
 
     upload = bucket.objects.get_multipart_upload("my-file.bin", upload.id)
-    upload.complete([upload.reported_part(part_number, etag)
+    upload.complete([upload.reported_part(part_number, etag,
+                                          size=part_sizes[part_number])
                      for part_number, etag in reported_etags.items()])
 
 A part's URL works until it expires, so the part it uploaded may have been
 replaced since its ETag was reported. ``complete`` raises
-``InvalidPartException`` if the store doesn't hold a part as reported, where
-the store can tell. ``upload.list_parts()`` lists the parts the store holds,
-with their sizes, which can be checked before completing.
+``InvalidPartException`` if the store doesn't hold a part as reported: if it
+holds the part at another size than ``reported_part`` was given, or, where the
+store can tell, with another ETag. ``upload.list_parts()`` lists the parts the
+store holds, with their sizes. On OpenStack the listing can lag behind a
+part's upload, so check sizes through ``reported_part`` rather than the
+listing.
 
 What each store can check:
 
