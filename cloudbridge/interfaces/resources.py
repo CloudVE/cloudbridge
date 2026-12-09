@@ -2299,8 +2299,9 @@ class UploadPart(object):
         The size of the part in bytes, where known.
 
         :rtype: ``int`` or ``None``
-        :return: The part's size, as listed by :meth:`.MultipartUpload.list_parts`;
-            ``None`` for a part reported by its uploader.
+        :return: The part's size, as listed by :meth:`.MultipartUpload.list_parts`
+            or as given to :meth:`.MultipartUpload.reported_part`; otherwise
+            ``None``.
         """
         pass
 
@@ -2385,16 +2386,17 @@ class MultipartUpload(CloudResource):
         pass
 
     @abstractmethod
-    def reported_part(self, part_number: int,
-                      etag: str | None) -> UploadPart:
+    def reported_part(self, part_number: int, etag: str | None,
+                      size: int | None = None) -> UploadPart:
         """
         A handle for a part uploaded through :meth:`generate_part_url`, from
         what its uploader reported.
 
-        :meth:`complete` refuses the part if the store doesn't hold it, or,
-        where the store keeps a checksum of each part, if the part it holds is
-        not the one that received ``etag``: a part URL can be used again
-        until it expires, to replace the part.
+        :meth:`complete` refuses the part if the store doesn't hold it, if it
+        holds it at another size than ``size``, or, where the store keeps a
+        checksum of each part, if the part it holds is not the one that
+        received ``etag``: a part URL can be used again until it expires, to
+        replace the part.
 
         :type part_number: ``int``
         :param part_number: 1-based index of the part.
@@ -2402,6 +2404,11 @@ class MultipartUpload(CloudResource):
         :type etag: ``str``
         :param etag: The ``ETag`` response header the part's upload received,
             as is; ``None`` if it had none.
+
+        :type size: ``int``
+        :param size: The part's size in bytes, if the caller knows it: what a
+            part URL that can't bind a size (see
+            :attr:`.PresignedRequest.enforces_size`) leaves unchecked.
 
         :rtype: :class:`.UploadPart`
         :return: A part handle to pass to :meth:`complete`.
@@ -2412,6 +2419,10 @@ class MultipartUpload(CloudResource):
     def list_parts(self) -> list[UploadPart]:
         """
         The parts the store holds for this upload, with their sizes.
+
+        Swift lists a part only once its container listing catches up, which
+        can be after the part's upload returns. To check the size of a part
+        just uploaded, report it with :meth:`reported_part` instead.
 
         :rtype: ``list`` of :class:`.UploadPart`
         :return: The uploaded parts, in ascending ``part_number``.

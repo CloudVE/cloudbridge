@@ -845,10 +845,10 @@ class BaseMultipartUpload(BaseCloudResource, MultipartUpload):
         return self._bucket_objects.generate_part_url(
             self._bucket, self, part_number, expires_in, size)
 
-    def reported_part(self, part_number: int,
-                      etag: str | None) -> UploadPart:
+    def reported_part(self, part_number: int, etag: str | None,
+                      size: int | None = None) -> UploadPart:
         return self._bucket_objects.reported_part(
-            self._bucket, self, part_number, etag)
+            self._bucket, self, part_number, etag, size)
 
     def list_parts(self) -> list[UploadPart]:
         return self._bucket_objects.list_parts(self._bucket, self)

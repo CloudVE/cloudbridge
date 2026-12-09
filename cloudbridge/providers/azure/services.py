@@ -749,6 +749,8 @@ class AzureBucketObjectService(BaseBucketObjectService):
                                   upload: MultipartUpload,
                                   parts: builtins.list[UploadPart]
                                   ) -> BucketObject:
+        # Azure doesn't compare sizes when it commits a block list.
+        self._refuse_parts_of_other_sizes(bucket, upload, parts)
         ordered = sorted(parts, key=lambda p: p.part_number)
         try:
             cast("AzureCloudProvider", self.provider).azure_client.\
@@ -799,12 +801,13 @@ class AzureBucketObjectService(BaseBucketObjectService):
     @dispatch(event="provider.storage._bucket_objects.reported_part",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
     def reported_part(self, bucket: Bucket | str, upload: MultipartUpload,
-                      part_number: int, etag: str | None) -> UploadPart:
+                      part_number: int, etag: str | None,
+                      size: int | None) -> UploadPart:
         # Azure returns no ETag for a block, and keeps no checksum of it to
         # compare one with: completing the upload refuses a block Azure
         # doesn't hold, but not one replaced since.
         return BaseUploadPart(part_number,
-                              self._block_id(upload.id, part_number))
+                              self._block_id(upload.id, part_number), size)
 
     @dispatch(event="provider.storage._bucket_objects.list_parts",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)

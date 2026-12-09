@@ -750,14 +750,15 @@ class AWSBucketObjectService(BaseBucketObjectService):
     @dispatch(event="provider.storage._bucket_objects.reported_part",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
     def reported_part(self, bucket: Bucket | str, upload: MultipartUpload,
-                      part_number: int, etag: str | None) -> UploadPart:
+                      part_number: int, etag: str | None,
+                      size: int | None) -> UploadPart:
         if not etag:
             raise InvalidPartException(
                 "Part {0} of {1} was reported without the ETag S3 returns for"
                 " every part".format(part_number, upload.object_name))
         # S3 compares the ETag with the part it holds when the upload
         # completes.
-        return BaseUploadPart(part_number, etag)
+        return BaseUploadPart(part_number, etag, size)
 
     @dispatch(event="provider.storage._bucket_objects.list_parts",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
@@ -777,6 +778,8 @@ class AWSBucketObjectService(BaseBucketObjectService):
                                   upload: MultipartUpload,
                                   parts: builtins.list[UploadPart]
                                   ) -> BucketObject:
+        # S3 doesn't compare sizes when it completes an upload.
+        self._refuse_parts_of_other_sizes(bucket, upload, parts)
         ordered = sorted(parts, key=lambda p: p.part_number)
         client = cast("AWSCloudProvider", self.provider).s3_conn.meta.client
         try:

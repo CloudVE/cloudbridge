@@ -1777,7 +1777,8 @@ class GCPBucketObjectService(BaseBucketObjectService):
         for part in sorted(parts, key=lambda p: p.part_number):
             name = self._temp_part_name(upload, part.part_number)
             if (name not in held or
-                    self._md5(held[name]) != str(part.etag).strip('"')):
+                    self._md5(held[name]) != str(part.etag).strip('"') or
+                    part.size not in (None, int(held[name]['size']))):
                 raise InvalidPartException(
                     "GCS doesn't hold part {0} of {1} as reported".format(
                         part.part_number, upload.object_name))
@@ -1833,13 +1834,15 @@ class GCPBucketObjectService(BaseBucketObjectService):
     @dispatch(event="provider.storage._bucket_objects.reported_part",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
     def reported_part(self, bucket: Bucket | str, upload: MultipartUpload,
-                      part_number: int, etag: str | None) -> UploadPart:
+                      part_number: int, etag: str | None,
+                      size: int | None) -> UploadPart:
         if not etag:
             raise InvalidPartException(
                 "Part {0} of {1} was reported without the ETag GCS returns for"
                 " every part".format(part_number, upload.object_name))
-        # The upload's completion compares the ETag with the part GCS holds.
-        return BaseUploadPart(part_number, etag)
+        # The upload's completion compares the ETag and size with the part GCS
+        # holds.
+        return BaseUploadPart(part_number, etag, size)
 
     @dispatch(event="provider.storage._bucket_objects.list_parts",
               priority=BaseBucketObjectService.STANDARD_EVENT_PRIORITY)
