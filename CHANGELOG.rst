@@ -1,3 +1,23 @@
+4.6.1 - December 11, 2026 (sha c7e9eb87012bd9498a357ffaf25eb2a9f3df17d5)
+------------------------------------------------------------------------
+
+## Fixes
+* **OpenStack downloads running at the same time each read their own
+  object.** The provider shared one swiftclient connection between all its
+  threads, and swiftclient reads a streamed body through the latest response
+  on its connection, so two downloads through one provider at once could
+  return each other's bytes or fail with ``I/O operation on closed file``.
+  Each thread now has its own Swift connection, and each ``iter_content``
+  stream has one of its own, so a stream keeps reading its object while the
+  thread that opened it makes other calls. ``save_content``, and
+  ``download_to_file`` below the multipart threshold, read through
+  ``iter_content`` and are fixed with it.
+
+## Pull Requests
+* Give each thread, and each object stream, its own Swift connection by @nuwang in https://github.com/CloudVE/cloudbridge/pull/353
+
+**Full Changelog**: https://github.com/CloudVE/cloudbridge/compare/v4.6.0...v4.6.1
+
 4.6.0 - December 10, 2026 (sha 15da4181f44b796c914bd15831c94f4e8b9606bb)
 ------------------------------------------------------------------------
 
