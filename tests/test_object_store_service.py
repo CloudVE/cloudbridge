@@ -1,6 +1,7 @@
 import filecmp
 import os
 import tempfile
+import threading
 from datetime import datetime
 from io import BytesIO
 from unittest import mock
@@ -24,6 +25,13 @@ from tests.helpers import standard_interface_tests as sit
 # S3 (and Swift) require every part except the last to be >= 5 MiB. Tests use
 # this size so they remain valid against real cloud providers, not just moto.
 MIN_PART_SIZE = 5 * 1024 * 1024
+
+# Objects for the concurrent stream tests: many chunks long, so a stream is
+# still being read when the next one opens. Same length, different bytes, so
+# a stream that reads another object's response returns the right amount of
+# the wrong content.
+STREAM_CHUNK = 64 * 1024
+STREAM_CONTENT = {'a': b'A' * 4 * 1024 * 1024, 'b': b'B' * 4 * 1024 * 1024}
 
 
 def _send(request, data):
@@ -301,6 +309,78 @@ class CloudObjectStoreServiceTestCase(ProviderTestBase):
                 target_stream = BytesIO()
                 obj.save_content(target_stream, chunk_size=1024)
                 self.assertEqual(target_stream.getvalue(), content)
+
+    @helpers.skipIfNoService(['storage.buckets'])
+    def test_objects_streamed_from_two_threads_at_once_each_read_their_own_bytes(self):
+        # Servers share one provider between their threads, so two downloads
+        # can be under way at once. The order of reads is fixed, not left to
+        # timing: A reads a chunk, B opens and reads a chunk, then A finishes.
+        name = "cbtestbucketobjs-{0}".format(helpers.get_uuid())
+        test_bucket = self.provider.storage.buckets.create(name)
+
+        with cb_helpers.cleanup_action(lambda: test_bucket.delete()):
+            obj_a = test_bucket.objects.create("stream_a.bin")
+            with cb_helpers.cleanup_action(lambda: obj_a.delete()):
+                obj_b = test_bucket.objects.create("stream_b.bin")
+                with cb_helpers.cleanup_action(lambda: obj_b.delete()):
+                    obj_a.upload(STREAM_CONTENT['a'])
+                    obj_b.upload(STREAM_CONTENT['b'])
+                    a_started, b_started = threading.Event(), threading.Event()
+                    read = {}
+
+                    def read_a():
+                        try:
+                            chunks = iter(obj_a.iter_content(chunk_size=STREAM_CHUNK))
+                            first = next(chunks)
+                            a_started.set()
+                            b_started.wait(60)
+                            read['a'] = first + b''.join(chunks)
+                        except Exception as e:
+                            read['a error'] = e
+                            a_started.set()
+
+                    thread = threading.Thread(target=read_a)
+                    thread.start()
+                    a_started.wait(60)
+                    b_chunks = iter(obj_b.iter_content(chunk_size=STREAM_CHUNK))
+                    b_first = next(b_chunks)
+                    b_started.set()
+                    thread.join(120)
+
+                    # A first: B's stream is the one whose response A may
+                    # have taken over, and finishing it could then block.
+                    if 'a error' in read:
+                        raise read['a error']
+                    self.assertEqual(read['a'], STREAM_CONTENT['a'],
+                                     "The stream read in another thread returned another object's bytes.")
+                    self.assertEqual(b_first + b''.join(b_chunks), STREAM_CONTENT['b'],
+                                     "The stream opened second returned another object's bytes.")
+
+    @helpers.skipIfNoService(['storage.buckets'])
+    def test_an_open_stream_reads_its_own_bytes_while_its_thread_opens_another(self):
+        # A caller can hand a stream on to be read later - as the body of an
+        # HTTP response, say - while the thread that opened it goes on to
+        # other calls.
+        name = "cbtestbucketobjs-{0}".format(helpers.get_uuid())
+        test_bucket = self.provider.storage.buckets.create(name)
+
+        with cb_helpers.cleanup_action(lambda: test_bucket.delete()):
+            obj_a = test_bucket.objects.create("stream_a.bin")
+            with cb_helpers.cleanup_action(lambda: obj_a.delete()):
+                obj_b = test_bucket.objects.create("stream_b.bin")
+                with cb_helpers.cleanup_action(lambda: obj_b.delete()):
+                    obj_a.upload(STREAM_CONTENT['a'])
+                    obj_b.upload(STREAM_CONTENT['b'])
+
+                    a_chunks = iter(obj_a.iter_content(chunk_size=STREAM_CHUNK))
+                    a_first = next(a_chunks)
+                    b_chunks = iter(obj_b.iter_content(chunk_size=STREAM_CHUNK))
+                    b_first = next(b_chunks)
+
+                    self.assertEqual(a_first + b''.join(a_chunks), STREAM_CONTENT['a'],
+                                     "The stream opened first returned another object's bytes.")
+                    self.assertEqual(b_first + b''.join(b_chunks), STREAM_CONTENT['b'],
+                                     "The stream opened second returned another object's bytes.")
 
     @helpers.skipIfNoService(['storage.buckets'])
     def test_generate_url(self):

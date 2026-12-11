@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import inspect
+import threading
 from collections.abc import Callable
 from typing import Any
 
@@ -89,7 +90,8 @@ class OpenStackCloudProvider(BaseCloudProvider):
         # Service connections, lazily initialized
         self._nova: Any = None
         self._keystone: Any = None
-        self._swift: Any = None
+        # swiftclient connections are not thread-safe: see ``swift``.
+        self._swift_connections = threading.local()
         self._neutron: Any = None
         self._os_conn: Any = None
 
@@ -177,9 +179,17 @@ class OpenStackCloudProvider(BaseCloudProvider):
 
     @property
     def swift(self) -> Any:
-        if not self._swift:
-            self._swift = self._connect_swift()
-        return self._swift
+        """
+        This thread's Swift connection, made on first use.
+
+        A swiftclient connection keeps only the latest response it received,
+        so a request from one thread can hand its response to another thread
+        sending through the same connection. Each thread gets its own.
+        """
+        swift = getattr(self._swift_connections, 'connection', None)
+        if swift is None:
+            swift = self._swift_connections.connection = self._connect_swift()
+        return swift
 
     @property
     def neutron(self) -> Any:

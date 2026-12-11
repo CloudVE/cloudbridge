@@ -1392,9 +1392,14 @@ class OpenStackBucketObject(BaseBucketObject):
         # resp_chunk_size makes swiftclient hand back a streaming _ObjectBody
         # (iterable, and file-like) instead of the whole object as bytes.
         chunk_size = self._iter_chunk_size(chunk_size)
-        _, content = cast("OpenStackCloudProvider", self._provider).swift \
-            .get_object(self.cbcontainer.name, self.name,
-                        resp_chunk_size=chunk_size)
+        # The stream gets a connection of its own. swiftclient reads a
+        # streamed body through the latest response on its connection, so on
+        # a shared one the next request - from the thread that opened the
+        # stream, say, while its caller is still reading - would be read as
+        # this object's content.
+        _, content = cast("OpenStackCloudProvider", self._provider) \
+            ._connect_swift().get_object(self.cbcontainer.name, self.name,
+                                         resp_chunk_size=chunk_size)
         return content
 
     @property

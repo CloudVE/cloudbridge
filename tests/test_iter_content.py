@@ -279,7 +279,7 @@ class ProviderIterContentTestCase(unittest.TestCase):
                 return {}, iter([b"data"])
 
         provider = _FakeProvider()
-        provider.swift = _Swift()
+        provider._connect_swift = _Swift
         obj = OpenStackBucketObject(
             provider, _FakeSwiftContainer(), {'name': 'obj'})
 
